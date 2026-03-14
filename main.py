@@ -1,44 +1,41 @@
 from collections import defaultdict
 
-import requests
+from slack_sdk import WebClient
 
-# ここにtokne入れると動く
-headers = {'Authorization': 'Bearer XXX'}
+# ここにtoken入れると動く
+token = "XXX"
 user = "XXXX"
 
+client = WebClient(token=token)
 
-def get_reactions_list(param):
-    param.update(limit=1000)
-    r = requests.get("https://slack.com/api/reactions.list", params=param, headers=headers)
-    json = r.json()
-    return json
+
+def get_reactions_list(cursor):
+    response = client.reactions_list(user=user, limit=1000, cursor=cursor)
+    return response.data
 
 
 def sort(emojis):
-    emojis_sorted = sorted(emojis.items(), key=lambda x: x[1], reverse=True)
-
-    return emojis_sorted
+    return sorted(emojis.items(), key=lambda x: x[1], reverse=True)
 
 
 def save_file(emojis):
-    f = open('result.txt', 'w')
-    for i, (k, v) in enumerate(emojis):
-        f.write(f"{str(i + 1)}位 : :{k}: {v}回\n")
-    f.close()
+    with open("result.txt", "w") as f:
+        for i, (k, v) in enumerate(emojis):
+            f.write(f"{i + 1}位 : :{k}: {v}回\n")
 
 
-if __name__ == '__main__':
-    emojis = defaultdict(lambda: 0)
+if __name__ == "__main__":
+    emojis = defaultdict(int)
     has_next = True
     cursor = ""
     while has_next:
-        reactions_list = get_reactions_list({"cursor": cursor, "user": user})
+        reactions_list = get_reactions_list(cursor)
         for items in reactions_list["items"]:
-            for reactions in (
-                    items["message"]["reactions"] if items["type"] == "message" else items["file"]["reactions"]):
-                if user not in reactions["users"]:
+            reactions_key = "message" if items["type"] == "message" else "file"
+            for reaction in items[reactions_key]["reactions"]:
+                if user not in reaction["users"]:
                     continue
-                emojis[reactions["name"]] += 1
+                emojis[reaction["name"]] += 1
         cursor = reactions_list["response_metadata"]["next_cursor"]
         has_next = cursor != ""
     emojis_sorted = sort(emojis)
